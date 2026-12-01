@@ -456,8 +456,8 @@ a:focus-visible {
 
 .item-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: clamp(0.6rem, 2vw, 1.3rem);
+  grid-template-columns: minmax(0, 1fr);
+  gap: clamp(0.85rem, 2vw, 1.3rem);
 }
 
 .store-item {
@@ -468,56 +468,76 @@ a:focus-visible {
   transition: border-color 160ms;
 }
 
-.store-item:focus-within,
+.store-item-link:focus-visible .store-item,
 .store-item:hover {
   border-color: var(--input-border);
 }
 
-.store-item > a {
-  height: 100%;
-  border-radius: inherit;
-}
-
-.store-item-art {
+.listing-media {
   position: relative;
   overflow: hidden;
-  aspect-ratio: 1.36;
+  aspect-ratio: 16 / 10;
   background: var(--muted);
 }
 
-.store-item .store-item-art {
+.store-item .listing-media {
   border-start-start-radius: calc(0.75rem - 1px);
   border-start-end-radius: calc(0.75rem - 1px);
 }
 
-.store-item-art img {
+.listing-media img {
   object-fit: cover;
   transition: transform 220ms ease-out;
 }
 
-.store-item-details {
+.listing-media-detail img {
+  object-fit: contain;
+}
+
+.listing-media-empty {
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  background:
+    radial-gradient(ellipse at 50% 5%, color-mix(in srgb, var(--primary) 13%, transparent), transparent 72%),
+    linear-gradient(145deg, var(--muted), var(--card));
+}
+
+.listing-media-detail.listing-media-empty {
+  aspect-ratio: auto;
+  min-height: clamp(7rem, 14vw, 11rem);
+}
+
+.listing-media-message {
   display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 0.45rem 0.8rem;
-  padding: 0.75rem;
-  font-size: 0.8125rem;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.6rem;
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+  text-align: center;
 }
 
-.store-item-details h4 {
-  font-size: clamp(0.9rem, 2vw, 1.125rem);
-  font-weight: 600;
-  line-height: 1.25;
+.listing-media-message > span {
+  display: grid;
+  width: 2.75rem;
+  aspect-ratio: 1;
+  place-items: center;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  background: var(--card);
+  color: var(--foreground);
 }
 
-.store-item-details h4 + p,
+.listing-summary {
+  background: linear-gradient(150deg, color-mix(in srgb, var(--card) 90%, var(--primary)), var(--card) 55%);
+}
+
 .item-price span {
   color: var(--muted-foreground);
 }
 
 .item-price {
-  flex: none;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
@@ -535,13 +555,19 @@ a:focus-visible {
 }
 
 :root[data-theme="scifi"] .store-item:hover,
-:root[data-theme="scifi"] .store-item:focus-within {
+:root[data-theme="scifi"] .store-item-link:focus-visible .store-item {
   border-color: var(--primary);
 }
 
 :root[data-theme="scifi"] .item-price,
 :root[data-theme="scifi"] .item-price span {
   color: var(--price);
+}
+
+@media (min-width: 480px) {
+  .item-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 @media (min-width: 640px) {
@@ -552,13 +578,13 @@ a:focus-visible {
   .store-banner-inner {
     grid-template-columns: 1fr minmax(0, 23rem);
   }
-
-  .item-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
 }
 
 @media (min-width: 900px) {
+  .item-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
   .spotlight-game-grid {
     grid-template-columns: repeat(6, minmax(0, 1fr));
   }

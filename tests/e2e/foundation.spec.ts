@@ -91,6 +91,7 @@ test("opens a sample listing and reaches Sell from the main navigation on mobile
   await page.getByRole("link", { name: /Prime Chassis/ }).click();
   await expect(page).toHaveURL(/\/buy\/listings\/demo-warframe$/);
   await expect(page.getByRole("heading", { name: "Prime Chassis" })).toBeVisible();
+  await expect(page.getByRole("img", { name: "Prime Chassis listing photo" })).toBeVisible();
   await expect(page.getByText("0.008 Sepolia ETH")).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   await page.getByRole("link", { name: "Back to the marketplace" }).click();

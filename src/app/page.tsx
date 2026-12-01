@@ -26,6 +26,8 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ g
       type: listing.itemType,
       price: formatEther(BigInt(listing.priceWei)),
       artwork: listing.imageUrl,
+      region: listing.region,
+      quantity: listing.quantity,
     }));
     const itemTypes = [...new Set(cards.flatMap(({ type }) => type ? [type] : []))];
     return { ...game, itemTypes, listings: cards };

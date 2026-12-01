@@ -1,6 +1,6 @@
 "use client";
 
-import Image, { type StaticImageData } from "next/image";
+import type { StaticImageData } from "next/image";
 import Link from "next/link";
 import { ToggleGroup } from "radix-ui";
 import { useRef, useState } from "react";
@@ -9,12 +9,18 @@ import { MarketplaceIcon } from "@/components/marketplace-icon";
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { ListingMedia } from "@/components/listing-media";
 
 const allItems = "all";
 
 export type CatalogGame = SpotlightGame & {
   itemTypes: readonly string[];
-  listings: readonly { id: string; name: string; type: string | null; price: string; artwork: StaticImageData | string | null }[];
+  listings: readonly {
+    id: string; name: string; type: string | null; price: string; artwork: StaticImageData | string | null;
+    region?: string; quantity?: number;
+  }[];
 };
 
 export function GameCatalog({ games, initialGame, live = false, error }: {
@@ -101,26 +107,23 @@ export function GameCatalog({ games, initialGame, live = false, error }: {
           {error ? <Alert variant="destructive"><AlertTitle>Listings unavailable</AlertTitle><AlertDescription>{error}</AlertDescription></Alert> : results.length ? (
             <ul className="item-grid">
               {results.map((listing) => (
-                <li key={listing.id} className="store-item">
-                  <Link href={`/buy/listings/${listing.id}`} className="block focus-visible:outline-2 focus-visible:outline-ring">
-                    {listing.artwork ? (
-                      <div className="store-item-art">
-                        <Image
-                          src={listing.artwork}
-                          alt=""
-                          fill
-                          unoptimized={typeof listing.artwork === "string"}
-                          sizes="(min-width: 1360px) 430px, (min-width: 640px) 32vw, 50vw"
-                        />
-                      </div>
-                    ) : <div className="store-item-art grid place-items-center bg-muted text-muted-foreground" aria-hidden="true"><MarketplaceIcon name="image" className="size-9" /></div>}
-                    <div className="store-item-details">
-                      <div className="min-w-0 wrap-anywhere">
-                        <h4>{listing.name}</h4>
-                        {listing.type && <p>{listing.type}</p>}
-                      </div>
-                      <p className="item-price min-w-0 max-w-full wrap-anywhere">{listing.price} <span>ETH</span></p>
-                    </div>
+                <li key={listing.id} className="min-w-0">
+                  <Link href={`/buy/listings/${listing.id}`} className="store-item-link block h-full rounded-xl">
+                    <Card className="store-item h-full gap-0 py-0">
+                      <ListingMedia artwork={listing.artwork} />
+                      <CardHeader className="flex flex-col px-4 pt-4">
+                        {listing.type && <Badge variant="secondary" className="max-w-full whitespace-normal wrap-anywhere">{listing.type}</Badge>}
+                        <CardTitle><h4 className="text-lg leading-snug wrap-anywhere">{listing.name}</h4></CardTitle>
+                      </CardHeader>
+                      {listing.region && <CardContent className="flex flex-wrap gap-x-3 gap-y-1 px-4 pt-2 text-sm text-muted-foreground">
+                        <span className="wrap-anywhere">{listing.region}</span>
+                        <span>Qty {listing.quantity}</span>
+                      </CardContent>}
+                      <CardFooter className="mt-auto justify-between gap-2 px-4 py-4">
+                        <p className="item-price min-w-0 text-lg wrap-anywhere">{listing.price} <span className="text-sm">ETH</span></p>
+                        <MarketplaceIcon name="chevron" className="shrink-0 text-muted-foreground" />
+                      </CardFooter>
+                    </Card>
                   </Link>
                 </li>
               ))}

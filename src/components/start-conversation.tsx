@@ -4,6 +4,8 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { ApiResult } from "@marketplace/shared";
 import { Button } from "@/components/ui/button";
+import { MarketplaceIcon } from "@/components/marketplace-icon";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 
 export function StartConversation({ listingId }: { listingId: string }) {
   const router = useRouter();
@@ -37,9 +39,11 @@ export function StartConversation({ listingId }: { listingId: string }) {
   }
 
   return (
-    <div className="space-y-2">
-      <Button type="button" disabled={busy} onClick={open}>{busy ? "Opening chat…" : "Chat with seller"}</Button>
-      {error && <p role="alert" className="text-destructive">{error}</p>}
+    <div className="flex w-full min-w-0 flex-col gap-3">
+      <Button type="button" disabled={busy} onClick={open}>
+        {busy ? "Opening chat…" : "Chat with seller"}<MarketplaceIcon name="arrow" data-icon="inline-end" />
+      </Button>
+      {error && <Alert variant="destructive"><AlertDescription className="wrap-anywhere">{error}</AlertDescription></Alert>}
     </div>
   );
 }
