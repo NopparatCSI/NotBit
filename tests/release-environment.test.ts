@@ -7,6 +7,12 @@ function environment(){
   return {NEXT_PUBLIC_SUPABASE_URL:"https://fkhboutupdlaxdhmtkjx.supabase.co",NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:"sb_publishable_fixture",SUPABASE_SECRET_KEY:"sb_secret_fixture",ESCROW_CHAIN_ID:"11155111",NEXT_PUBLIC_ESCROW_ADDRESS:"0x1111111111111111111111111111111111111111",SEPOLIA_TREASURY_ADDRESS:"0x2222222222222222222222222222222222222222",SEPOLIA_EVIDENCE_SIGNER_ADDRESS:privateKeyToAccount(key).address,SEPOLIA_ADMIN_ADDRESS:"0x3333333333333333333333333333333333333333",SEPOLIA_SUPER_ADMIN_ADDRESS:"0x4444444444444444444444444444444444444444",ESCROW_START_BLOCK:"123",ESCROW_DEPLOY_TX_HASH:`0x${"1".repeat(64)}`,ESCROW_RPC_URL:"https://rpc.example.test",EVIDENCE_SIGNER_PRIVATE_KEY:key,INDEXER_SENDER_PRIVATE_KEY:generatePrivateKey(),INDEXER_SECRET:"x".repeat(64)};
 }
 describe("online release configuration boundaries",()=>{
+  it.each(["EVIDENCE_SIGNER_PRIVATE_KEY", "INDEXER_SENDER_PRIVATE_KEY"])("rejects an unusable %s without logging its value", field => {
+    const invalidKey = `0x${"0".repeat(64)}`;
+    const issues = validateReleaseEnvironment({ ...environment(), [field]: invalidKey });
+    expect(issues.map(issue => issue.field)).toContain(field);
+    expect(JSON.stringify(issues)).not.toContain(invalidKey);
+  });
   it("accepts the selected Cloud project and distinct Sepolia roles",()=>expect(validateReleaseEnvironment(environment())).toEqual([]));
   it("rejects local database, wrong chain and browser/server contract drift",()=>{
     const issues=validateReleaseEnvironment({...environment(),NEXT_PUBLIC_SUPABASE_URL:"http://127.0.0.1:54321",ESCROW_CHAIN_ID:"31337",ESCROW_ADDRESS:"0x5555555555555555555555555555555555555555"});

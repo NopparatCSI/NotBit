@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import type { Address, Hex } from "viem";
 import type { ApiResult } from "@marketplace/shared";
@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Textarea } from "@/components/ui/textarea";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { explainTxError, explorerUrl, sendEscrowTransaction, type TxUpdate } from "./staff-transaction";
 import { useStaffTransaction } from "./use-staff-transaction";
 
@@ -58,10 +59,12 @@ export function DecisionForm({ orderId, chainId, escrowAddress, staffWallet, ref
   const formId = useId();
   const reasonInput = useRef<HTMLTextAreaElement>(null);
   const firstChoice = useRef<HTMLButtonElement>(null);
+  const reviewButton = useRef<HTMLButtonElement>(null);
   const busy = preparing || tx.pending || tx.update?.status === "SUCCEEDED";
 
   async function submit(event: FormEvent) {
     event.preventDefault();
+    if (busy || reviewing) return;
     tx.setError("");
     if (!choice) {
       setInvalid("choice"); tx.setError("Choose refund or release."); firstChoice.current?.focus(); return;
@@ -70,18 +73,18 @@ export function DecisionForm({ orderId, chainId, escrowAddress, staffWallet, ref
       setInvalid("reason"); tx.setError("Write the reason for the decision."); reasonInput.current?.focus(); return;
     }
     setInvalid(null);
-    if (!reviewing) { setReviewing(true); return; }
+    setReviewing(true);
+  }
+
+  async function confirm() {
+    if (busy || !choice || !reason.trim()) return;
+    setReviewing(false);
     setPreparing(true);
-    let draft: { chainOrderId: Hex; refundBuyer: boolean; decisionHash: Hex };
+    let signing = false;
     try {
-      draft = await postJson(`/api/v1/admin/orders/${orderId}/decision`, { refundBuyer: choice === "refund", reason });
-    } catch (error) {
-      tx.setError(error instanceof Error ? error.message : "Could not save the decision.");
-      return;
-    } finally {
-      setPreparing(false);
-    }
-    try {
+      const draft = await postJson<{ chainOrderId: Hex; refundBuyer: boolean; decisionHash: Hex }>(`/api/v1/admin/orders/${orderId}/decision`, { refundBuyer: choice === "refund", reason });
+      signing = true;
+      tx.setUpdate(null);
       await sendEscrowTransaction({
         chainId, escrowAddress: escrowAddress as Address, staffWallet,
         call: { functionName: "resolveDispute", args: [draft.chainOrderId, draft.refundBuyer, draft.decisionHash] },
@@ -90,22 +93,18 @@ export function DecisionForm({ orderId, chainId, escrowAddress, staffWallet, ref
       });
       router.refresh();
     } catch (error) {
-      tx.setError(explainTxError(error));
+      tx.setError(signing ? explainTxError(error) : error instanceof Error ? error.message : "Could not save the decision.");
       // Keep the hash visible if one was sent, so staff can check it before retrying.
-      tx.setUpdate((current) => (current?.hash ? { ...current, status: "UNKNOWN" } : null));
+      if (signing) tx.setUpdate((current) => (current?.hash ? { ...current, status: "UNKNOWN" } : null));
+    } finally {
+      setPreparing(false);
     }
   }
 
   return (
+    <>
     <form onSubmit={submit} noValidate className="flex flex-col gap-5" aria-label="Decide dispute">
-      {reviewing ? <div className="admin-decision-review">
-        <p className="admin-eyebrow">REVIEW YOUR DECISION</p>
-        <p className="font-semibold">{choice === "refund" ? "Refund buyer" : "Pay seller per the deal"}</p>
-        <p className="text-sm leading-relaxed text-muted-foreground">{choice === "refund" ? refundText : releaseText}</p>
-        <blockquote>{reason.trim()}</blockquote>
-        <p className="text-xs leading-relaxed text-muted-foreground">This decision cannot be reversed after confirmation. Gas already spent is not refunded.</p>
-        <Button type="button" variant="outline" disabled={busy} onClick={() => { setReviewing(false); tx.setError(""); }}>Back to editing</Button>
-      </div> : <FieldGroup>
+      <FieldGroup>
         <FieldSet disabled={busy}>
           <FieldLegend>Choose an outcome</FieldLegend>
           <RadioGroup value={choice} onValueChange={value => { setChoice(value as "refund" | "release"); setInvalid(null); tx.setError(""); }} aria-label="Decision outcome" aria-invalid={invalid === "choice"} aria-describedby={invalid === "choice" ? `${formId}-error` : undefined} disabled={busy}>
@@ -122,13 +121,29 @@ export function DecisionForm({ orderId, chainId, escrowAddress, staffWallet, ref
           <Textarea ref={reasonInput} id={`${formId}-reason`} value={reason} onChange={event => { setReason(event.target.value); if (invalid === "reason") { setInvalid(null); tx.setError(""); } }} maxLength={2000} rows={5} disabled={busy} required aria-invalid={invalid === "reason"} aria-describedby={`${formId}-hint${invalid === "reason" ? ` ${formId}-error` : ""}`} placeholder="Explain what the evidence shows and why this outcome is appropriate." />
           <FieldDescription id={`${formId}-hint`}>Keep the explanation clear and specific. {reason.length}/2,000 characters.</FieldDescription>
         </Field>
-      </FieldGroup>}
+      </FieldGroup>
       {tx.error && <p id={`${formId}-error`} role="alert" className="text-sm leading-relaxed text-destructive">{tx.error}</p>}
-      <Button type="submit" disabled={busy}>{preparing ? "Saving decision…" : tx.pending ? "Waiting for confirmation…" : tx.update?.status === "SUCCEEDED" ? "Decision confirmed" : reviewing ? "Confirm in MetaMask" : "Review decision"}</Button>
-      {!reviewing && <p className="text-xs leading-relaxed text-muted-foreground">You can review your choice before signing. Nothing is sent at this step.</p>}
+      <Button ref={reviewButton} type="submit" disabled={busy}>{tx.pending ? "Transaction in progress" : preparing ? "Preparing decision…" : tx.update?.status === "SUCCEEDED" ? "Decision confirmed" : "Review decision"}</Button>
       <TxStatusLine update={tx.update} chainId={chainId} />
       {tx.warning && <p role="status" className="text-sm text-muted-foreground">{tx.warning}</p>}
     </form>
+    <AlertDialog open={reviewing} onOpenChange={setReviewing}>
+      <AlertDialogContent onCloseAutoFocus={event => { event.preventDefault(); reviewButton.current?.focus(); }}>
+        <AlertDialogTitle className="text-xl font-semibold">Review decision</AlertDialogTitle>
+        <AlertDialogDescription className="text-sm leading-relaxed text-muted-foreground">Check the recipient, payout, and reason before signing. The decision is final once confirmed.</AlertDialogDescription>
+        <div className="flex flex-col gap-2 rounded-lg border border-border p-4 wrap-anywhere">
+          <p className="font-semibold">{choice === "refund" ? "Refund buyer" : "Pay seller per the deal"}</p>
+          <p className="text-sm text-muted-foreground">{choice === "refund" ? refundText : releaseText}</p>
+          <p className="mt-2 text-sm font-semibold">Decision reason</p>
+          <blockquote className="whitespace-pre-wrap text-sm">{reason.trim()}</blockquote>
+        </div>
+        <div className="flex flex-wrap justify-end gap-2">
+          <AlertDialogCancel asChild><Button variant="outline">Back to editing</Button></AlertDialogCancel>
+          <AlertDialogAction asChild><Button onClick={() => void confirm()}>Confirm in MetaMask</Button></AlertDialogAction>
+        </div>
+      </AlertDialogContent>
+    </AlertDialog>
+    </>
   );
 }
 
@@ -137,8 +152,13 @@ export function EscalateButton({ orderId, chainOrderId, chainId, escrowAddress, 
 }) {
   const router = useRouter();
   const tx = useStaffTransaction({ chainId, escrowAddress, staffWallet }, "ESCALATION_SUBMITTED", orderId);
+  const [escalating, setEscalating] = useState(false);
+  const busy = escalating || tx.pending || tx.update?.status === "SUCCEEDED";
   async function escalate() {
+    if (busy) return;
+    setEscalating(true);
     tx.setError("");
+    tx.setUpdate(null);
     try {
       await sendEscrowTransaction({
         chainId, escrowAddress: escrowAddress as Address, staffWallet,
@@ -150,11 +170,13 @@ export function EscalateButton({ orderId, chainOrderId, chainId, escrowAddress, 
     } catch (error) {
       tx.setError(explainTxError(error));
       tx.setUpdate(current => current?.hash ? { ...current, status: "UNKNOWN" } : null);
+    } finally {
+      setEscalating(false);
     }
   }
   return (
     <div className="flex flex-col items-start gap-2">
-      <Button type="button" variant="outline" onClick={escalate} disabled={tx.pending || tx.update?.status === "SUCCEEDED"}>
+      <Button type="button" variant="outline" onClick={escalate} disabled={busy}>
         Move to review
       </Button>
       <TxStatusLine update={tx.update} chainId={chainId} />
@@ -167,10 +189,16 @@ export function EscalateButton({ orderId, chainOrderId, chainId, escrowAddress, 
 export function FundingPauseToggle({ paused, chainId, escrowAddress, staffWallet }: ChainTarget & { paused: boolean }) {
   const router = useRouter();
   const tx = useStaffTransaction({ chainId, escrowAddress, staffWallet }, "FUNDING_PAUSE_SUBMITTED", undefined, !paused);
-  const [confirming, setConfirming] = useState(false);
+  const [requestedPaused, setRequestedPaused] = useState<boolean | null>(null);
+  const [sending, setSending] = useState(false);
+  const busy = sending || tx.pending || (tx.update?.status === "SUCCEEDED" && paused !== tx.submittedPaused);
+  useEffect(() => { setRequestedPaused(null); }, [paused]);
   async function toggle() {
+    if (busy || requestedPaused !== !paused) return;
+    setRequestedPaused(null);
+    setSending(true);
     tx.setError("");
-    setConfirming(false);
+    tx.setUpdate(null);
     try {
       await sendEscrowTransaction({
         chainId, escrowAddress: escrowAddress as Address, staffWallet,
@@ -182,28 +210,23 @@ export function FundingPauseToggle({ paused, chainId, escrowAddress, staffWallet
     } catch (error) {
       tx.setError(explainTxError(error));
       tx.setUpdate(current => current?.hash ? { ...current, status: "UNKNOWN" } : null);
+    } finally {
+      setSending(false);
     }
   }
-  const busy = tx.pending || (tx.update?.status === "SUCCEEDED" && paused !== tx.submittedPaused);
   return (
     <div className="flex flex-col items-start gap-3">
-      {confirming ? (
-        <div className="flex flex-col gap-3 rounded-lg border border-border p-4">
-          <p className="text-sm">
-            {paused
-              ? "Resume new deposits? Buyers can fund offers again."
-              : "Pause new deposits? Existing orders keep working: delivery, receipt, disputes, decisions, and payout withdrawals."}
-          </p>
-          <div className="flex flex-wrap gap-2">
-            <Button type="button" onClick={toggle} disabled={busy}>{paused ? "Resume deposits" : "Pause deposits"}</Button>
-            <Button type="button" variant="outline" onClick={() => setConfirming(false)}>Cancel</Button>
+      <AlertDialog open={requestedPaused === !paused} onOpenChange={open => setRequestedPaused(open ? !paused : null)}>
+        <AlertDialogTrigger asChild><Button type="button" variant={paused ? "default" : "outline"} disabled={busy}>{paused ? "Resume new deposits…" : "Pause new deposits…"}</Button></AlertDialogTrigger>
+        <AlertDialogContent>
+          <AlertDialogTitle className="text-xl font-semibold">{paused ? "Resume new deposits?" : "Pause new deposits?"}</AlertDialogTitle>
+          <AlertDialogDescription className="text-sm leading-relaxed text-muted-foreground">{paused ? "Buyers will be able to fund offers again." : "Buyers will be unable to fund new offers. Delivery, receipt, disputes, decisions, and withdrawals remain available."}</AlertDialogDescription>
+          <div className="flex flex-wrap justify-end gap-2">
+            <AlertDialogCancel asChild><Button variant="outline">Cancel</Button></AlertDialogCancel>
+            <AlertDialogAction asChild><Button onClick={() => void toggle()} disabled={busy}>{paused ? "Resume deposits" : "Pause deposits"}</Button></AlertDialogAction>
           </div>
-        </div>
-      ) : (
-        <Button type="button" variant={paused ? "default" : "outline"} onClick={() => setConfirming(true)} disabled={busy}>
-          {paused ? "Resume new deposits…" : "Pause new deposits…"}
-        </Button>
-      )}
+        </AlertDialogContent>
+      </AlertDialog>
       <TxStatusLine update={tx.update} chainId={chainId} />
       {tx.warning && <p role="status" className="text-sm text-muted-foreground">{tx.warning}</p>}
       {tx.error && <p role="alert" className="text-sm text-destructive">{tx.error}</p>}

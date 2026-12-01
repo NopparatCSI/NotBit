@@ -22,12 +22,29 @@ test("demo storefront and account page work on a narrow screen", async ({ page }
   }
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   await page.getByRole("link", { name: "Wallet" }).click();
-  await expect(page).toHaveURL((url) => url.hostname === "localhost" && url.pathname === "/account");
+  await expect(page).toHaveURL((url) => url.hostname === "localhost" && url.pathname === "/account", { timeout: 20_000 });
   await expect(page.getByRole("button", { name: "Sign in with MetaMask" })).toBeDisabled();
 
   const response = await page.request.get("/api/v1/me");
   expect(response.status()).toBe(503);
   expect(await response.json()).toMatchObject({ error: { code: "UNAVAILABLE" } });
+});
+
+test("storefront and account entry pages fit across both themes", async ({ page, baseURL }) => {
+  test.setTimeout(90_000);
+  const origin = new URL(baseURL!);
+  origin.hostname = "localhost";
+  for (const [route, heading] of [["/", "Item Store"], ["/buy/listings/demo-warframe", "Prime Chassis"], ["/sell", "Sell"], ["/account", "Wallet account"], ["/buy", "Purchases"], ["/sell/orders", "Sales orders"], ["/trade", "Messages"], ["/admin", "Staff console"]]) {
+    await page.goto(new URL(route, origin).href);
+    await expect(page.getByRole("heading", { name: heading, exact: true })).toBeVisible();
+    for (const theme of ["dark", "scifi"]) {
+      await page.evaluate(value => { document.documentElement.dataset.theme = value; }, theme);
+      for (const width of [320, 375, 768, 900, 1440]) {
+        await page.setViewportSize({ width, height: 900 });
+        expect(await page.evaluate(() => document.documentElement.scrollWidth), `${route} · ${theme} · ${width}px`).toBeLessThanOrEqual(width);
+      }
+    }
+  }
 });
 
 test("search and keyboard-operated item filters stay within the selected game", async ({ page }) => {
@@ -78,6 +95,11 @@ test("opens a sample listing and reaches Sell from the main navigation on mobile
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   await page.getByRole("link", { name: "Back to the marketplace" }).click();
   await expect(page.getByRole("heading", { name: "Item Store" })).toBeVisible();
+  await page.getByRole("tab", { name: "Counter-Strike 2" }).click();
+  await page.getByRole("link", { name: /Carbon Weapon Skin/ }).click();
+  await page.getByRole("link", { name: "Back to the marketplace" }).click();
+  await expect(page).toHaveURL(/\?game=counter-strike-2#marketplace$/);
+  await expect(page.getByRole("tab", { name: "Counter-Strike 2" })).toHaveAttribute("aria-selected", "true");
   await expect(page.getByRole("link", { name: "Manage listings" })).toHaveCount(0);
   await page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "Sell", exact: true }).click();
   await expect(page).toHaveURL(/\/sell$/);

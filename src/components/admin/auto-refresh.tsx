@@ -14,5 +14,5 @@ export function AdminAutoRefresh() {
     document.addEventListener("visibilitychange", refresh);
     return () => { window.clearInterval(timer); window.removeEventListener("focus", refresh); document.removeEventListener("visibilitychange", refresh); };
   }, [router, pending]);
-  return <p className="text-xs text-muted-foreground" aria-live="polite">{pending ? "Updating confirmed status…" : "Updates automatically every 15 seconds while this page is visible."}</p>;
+  return <p className="sr-only" aria-live="polite">{pending ? "Updating confirmed status…" : ""}</p>;
 }

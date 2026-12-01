@@ -236,6 +236,12 @@ function OfferCard({ offer, room, buyer, context, onFunded, onEvidence }: { offe
 
   const expired = offer.status === "EXPIRED" || (now > 0 && now >= offer.signedOffer.expiresAt * 1000);
   const pending = funding?.status === "SUBMITTED" || funding?.status === "CONFIRMING";
+  const expiredDeadline = actionDeadline !== null && now >= actionDeadline * 1000;
+  const nextAction = funding?.orderStatus === "FUNDED" ? (buyer ? "Waiting for the seller to confirm delivery." : "Upload evidence and confirm delivery.")
+    : funding?.orderStatus === "DELIVERED" ? (buyer ? "Upload evidence and confirm receipt if you received the item." : "Waiting for the buyer to confirm receipt.")
+    : funding?.orderStatus === "IN_REVIEW" ? "Staff are reviewing this order. You can add evidence in the Evidence tab."
+    : funding?.orderStatus === "RELEASED" ? "The payout to the seller has been confirmed."
+    : funding?.orderStatus === "REFUNDED" ? "The refund to the buyer has been confirmed." : "Checking the order status.";
   return (
     <section className="space-y-3 rounded-xl border border-border bg-card p-4">
       <h3 className="font-semibold">{confirmed ? "Deposit confirmed" : expired ? "Expired offer" : "Signed offer"}</h3>
@@ -252,10 +258,9 @@ function OfferCard({ offer, room, buyer, context, onFunded, onEvidence }: { offe
         <Button type="button" disabled={busy || pending || expired || !funding} onClick={deposit}>Deposit {formatEther(BigInt(offer.signedOffer.amount))} ETH</Button>
       </>}
       {confirmed && <>
-        <p role="status">{funding.orderStatus} · At least {requiredConfirmations} confirmations.
+        <p role="status">{funding.projectionReady ? expiredDeadline ? "The deadline passed. Staff review is required." : nextAction : "Deposit confirmed. Syncing your order before the next step."}
           {actionDeadline !== null && ` ${funding.orderStatus === "FUNDED" ? "Delivery" : "Receipt"} deadline ${dateFormat.format(new Date(actionDeadline * 1000))} UTC.`}
         </p>
-        {!funding.projectionReady && <p role="status" className="text-sm text-muted-foreground">Deposit confirmed. Syncing your order before the next step. You do not need to deposit again.</p>}
         <Button type="button" variant="outline" disabled={!funding.projectionReady} onClick={onEvidence}>View evidence and next action</Button>
       </>}
       {pending && <p role="status">{funding.status === "CONFIRMING" ? `Confirming deposit (${Math.min(funding.confirmations, requiredConfirmations)}/${requiredConfirmations})` : "Deposit submitted. Waiting for confirmation…"}</p>}

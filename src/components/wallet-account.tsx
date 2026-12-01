@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { createBrowserClient } from "@supabase/ssr";
 import { connect, disconnect, getAccount, signMessage, switchChain, watchAccount } from "@wagmi/core";
@@ -9,6 +9,8 @@ import { createSiweMessage, generateSiweNonce } from "viem/siwe";
 import type { Viewer } from "@marketplace/shared";
 import { getSupabaseConfig } from "@/lib/supabase/config";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { walletConfig } from "@/lib/wallet";
 
 const roleLabels = { USER: "Buyer / Seller", ADMIN: "Admin", SUPER_ADMIN: "Super Admin" } as const;
@@ -28,7 +30,7 @@ function navigateToLocalWalletHost() {
   return true;
 }
 
-export function WalletAccount({ viewer, returnTo, children }: { viewer: Viewer | null; returnTo?: string; children?: ReactNode }) {
+export function WalletAccount({ viewer, returnTo }: { viewer: Viewer | null; returnTo?: string }) {
   const config = getSupabaseConfig();
   const router = useRouter();
   const address = useSyncExternalStore(subscribeToAccount, () => getAccount(walletConfig).address, () => undefined);
@@ -101,15 +103,16 @@ export function WalletAccount({ viewer, returnTo, children }: { viewer: Viewer |
   }
 
   return (
-    <section aria-label="Wallet settings" className="flex max-w-xl flex-col items-start gap-4 border-t border-border pt-6">
+    <Card aria-label="Wallet settings" className="min-w-0">
+      <CardHeader><CardTitle><h2>{viewer ? "Connected wallet" : "Connect your wallet"}</h2></CardTitle><CardDescription>Sepolia testnet</CardDescription></CardHeader>
+      <CardContent className="flex min-w-0 flex-col items-start gap-4">
       {viewer ? (
         <>
-          <p className="font-semibold">{roleLabels[viewer.role]}</p>
+          <Badge variant="secondary">{roleLabels[viewer.role]}</Badge>
           <p className="max-w-full font-mono text-sm break-all text-muted-foreground">{viewer.wallet}</p>
           {address && address.toLowerCase() !== viewer.wallet && (
             <p role="status">Your MetaMask account changed. Sign out and sign in with the new account.</p>
           )}
-          {children}
           <Button type="button" variant="outline" onClick={signOut} disabled={pending}>Sign out</Button>
         </>
       ) : (
@@ -125,6 +128,7 @@ export function WalletAccount({ viewer, returnTo, children }: { viewer: Viewer |
         </>
       )}
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-    </section>
+      </CardContent>
+    </Card>
   );
 }

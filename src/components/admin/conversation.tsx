@@ -6,6 +6,8 @@ import type { ApiResult } from "@marketplace/shared";
 import { mergeChatMessages, refreshConversation } from "@/lib/admin/conversation-model";
 import { formatTime } from "@/lib/admin/format";
 import { Button } from "@/components/ui/button";
+import { Attachment } from "@/components/ui/attachment";
+import { ChatThread } from "@/components/chat-thread";
 import { AdminEmpty } from "./ui";
 
 function ChatImage({ orderId, messageId }: { orderId: string; messageId: string }) {
@@ -13,11 +15,11 @@ function ChatImage({ orderId, messageId }: { orderId: string; messageId: string 
   const [failed, setFailed] = useState(false);
   const [revision, setRevision] = useState(0);
   const url = `/api/v1/admin/orders/${orderId}/chat/${messageId}/image`;
-  return <div className="mt-3 flex flex-col items-start gap-3">
+  return <Attachment className="flex max-w-full flex-col items-start gap-2 p-2">
     {opened && !failed && <a href={url} target="_blank" rel="noreferrer" aria-label="Open original chat image"><Image key={revision} src={url} alt="Image attached to this message" unoptimized width={520} height={390} className="max-h-80 w-full object-contain" onError={() => setFailed(true)} /></a>}
     {failed && <p role="alert" className="text-sm text-destructive">Could not open this image. Try again.</p>}
     <Button type="button" variant="outline" onClick={() => { setFailed(false); setOpened(true); setRevision(value => value + 1); }}>{opened ? "Reload attached image" : "View attached image"}</Button>
-  </div>;
+  </Attachment>;
 }
 
 export function OrderConversation({ orderId, page }: { orderId: string; page: ConversationPage }) {
@@ -39,7 +41,14 @@ export function OrderConversation({ orderId, page }: { orderId: string; page: Co
     finally { setLoading(false); }
   }
   if (!messages.length) return <AdminEmpty icon="file" title="No messages recorded" description="Messages from the buyer and seller will appear here when available." />;
-  return <div className="flex flex-col gap-3">{before && <Button type="button" variant="outline" disabled={loading} onClick={earlier}>{loading ? "Loading earlier messages…" : "Load earlier messages"}</Button>}{error && <p role="alert" className="text-sm text-destructive">{error}</p>}<ol className="admin-chat-list" tabIndex={0} aria-label="Order conversation">
-    {messages.map(message => <li key={message.id} data-sender={message.from}><p className="text-xs font-semibold">{message.from === "SYSTEM" ? "NOTBIT system" : message.from === "BUYER" ? "Buyer" : "Seller"}<time className="ml-2 font-normal text-muted-foreground" dateTime={message.created_at}>{formatTime(message.created_at)}</time></p><p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed">{message.body}</p>{message.hasImage && <ChatImage orderId={orderId} messageId={message.id} />}</li>)}
-  </ol></div>;
+  return <div className="flex flex-col gap-3">
+    {before && <Button type="button" variant="outline" className="self-start" disabled={loading} onClick={earlier}>{loading ? "Loading earlier messages…" : "Load earlier messages"}</Button>}
+    {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+    <ChatThread label="Order conversation" messages={messages.map(message => ({
+      id: message.id, label: message.from === "SYSTEM" ? "NOTBIT system" : message.from === "BUYER" ? "Buyer" : "Seller",
+      dateTime: message.created_at, timeLabel: formatTime(message.created_at), body: message.body,
+      outgoing: message.from === "SELLER", system: message.from === "SYSTEM",
+      attachment: message.hasImage ? <ChatImage orderId={orderId} messageId={message.id} /> : undefined,
+    }))} />
+  </div>;
 }

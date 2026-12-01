@@ -5,8 +5,10 @@ import type { Listing } from "@/lib/listings/model";
 import { ListingError, listActiveListings } from "@/lib/listings/server";
 import { getSupabaseConfig } from "@/lib/supabase/config";
 
-export default async function Home() {
-  if (!getSupabaseConfig()) return <GameCatalog games={demoCatalog} initialGame="warframe" />;
+export default async function Home({ searchParams }: { searchParams: Promise<{ game?: string | string[] }> }) {
+  const { game } = await searchParams;
+  const initialGame = demoCatalog.find(entry => entry.slug === game)?.slug ?? "warframe";
+  if (!getSupabaseConfig()) return <GameCatalog key={initialGame} games={demoCatalog} initialGame={initialGame} />;
 
   let listings: Listing[] = [];
   let error: string | undefined;
@@ -29,5 +31,5 @@ export default async function Home() {
     return { ...game, itemTypes, listings: cards };
   });
 
-  return <GameCatalog games={games} initialGame="warframe" live error={error} />;
+  return <GameCatalog key={initialGame} games={games} initialGame={initialGame} live error={error} />;
 }

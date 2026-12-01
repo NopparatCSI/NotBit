@@ -12,7 +12,7 @@ export function SuperAdminContent({ overview, wallet }: { overview: Awaited<Retu
   const known = Boolean(overview.chain || overview.projectionAvailable);
   const roleLabels = { ADMIN: "Admin", SUPER_ADMIN: "Super Admin" } as const;
   return <div className="admin-page-stack">
-    <AdminHeading eyebrow="ESCROW CONTROLS" title="Super Admin" description="Manage new deposits and check staff access. Existing orders remain protected in escrow." action={<RefreshButton />} />
+    <AdminHeading title="Super Admin" description="Manage new deposits, verify staff access, and monitor queued payouts." action={<RefreshButton />} />
     <AdminPanel title="New deposits" description="Control whether buyers can fund new offers." action={<Badge variant={!known ? "outline" : paused ? "warning" : "success"}>{!known ? "Status unavailable" : paused ? "Paused" : "Accepting deposits"}</Badge>}>
       <div className="admin-funding-content">
         <div className="flex flex-col gap-3"><span className="admin-control-icon"><MarketplaceIcon name="wallet" /></span>

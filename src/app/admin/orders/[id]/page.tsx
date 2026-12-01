@@ -6,10 +6,14 @@ import { ApiError } from "@/lib/api/response";
 import { requireStaff, ViewerError } from "@/lib/auth/viewer";
 import type { EvidenceItem } from "@/lib/evidence/files";
 import { loadOrder, requireService } from "@/lib/orders/context";
+import { queueName, queuePath } from "@/lib/admin/queue";
 
 export const dynamic = "force-dynamic";
 
-export default async function OrderReview({ params }: { params: Promise<{ id: string }> }) {
+export default async function OrderReview({ params, searchParams }: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ queue?: string | string[] }>;
+}) {
   let staff;
   try {
     staff = await requireStaff();
@@ -50,5 +54,5 @@ export default async function OrderReview({ params }: { params: Promise<{ id: st
     }
   }
 
-  return <OrderReviewContent order={order} staffWallet={staff.wallet} timeline={timeline} chat={chat} history={history} evidence={evidence} receiptLinks={receiptLinks} />;
+  return <OrderReviewContent order={order} staffWallet={staff.wallet} timeline={timeline} chat={chat} history={history} evidence={evidence} receiptLinks={receiptLinks} backHref={queuePath(queueName((await searchParams).queue))} />;
 }

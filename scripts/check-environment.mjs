@@ -35,7 +35,7 @@ try {
   check(!games.error, "Supabase publishable key can read public data");
   check(!staff.error && staff.data?.length === 2 && staff.data.some(row => row.role === "ADMIN" && row.wallet === admin.toLowerCase()) && staff.data.some(row => row.role === "SUPER_ADMIN" && row.wallet === superAdmin.toLowerCase()), "Database staff roles match deployed fixed roles");
   for (const [name, expected] of [["EVIDENCE_SIGNER_PRIVATE_KEY", e.SEPOLIA_EVIDENCE_SIGNER_ADDRESS], ["INDEXER_SENDER_PRIVATE_KEY", null]]) {
-    if (!e[name]) { console.log(`MISSING ${name}`); continue; }
+    if (!e[name]) { check(false, `${name} is configured`); continue; }
     const account = privateKeyToAccount(e[name]);
     if (expected) check(account.address.toLowerCase() === expected.toLowerCase(), "Evidence signing key matches expected signer");
     else console.log(`Escalation sender: ${account.address} · balance ${await client.getBalance({ address: account.address })} wei`);

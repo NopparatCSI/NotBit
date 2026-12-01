@@ -7,12 +7,21 @@ import { escrowAbi, hashEvidence, requiredConfirmations, type ApiResult } from "
 import { parseEventLogs, type Hex } from "viem";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { checkEvidenceReceipt, disputeEvidenceUploadSchema, evidenceHistorySchema, evidenceUploadSchema, hashEvidenceFiles, type EvidenceRecord, type SignedEvidenceReceipt } from "@/lib/evidence";
 import { maxFilesPerUpload } from "@/lib/evidence/files";
 import { publicEscrowClient, requireWallet, walletConfig, walletErrorMessage } from "@/lib/wallet";
 import type { Offer, OrderFunding } from "@/lib/offers/model";
 
 const orderTime = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" });
+const evidenceStatus = new Map([
+  ["NONE", "Waiting for deposit"],
+  ["FUNDED", "Awaiting delivery"],
+  ["DELIVERED", "Awaiting receipt"],
+  ["IN_REVIEW", "Under review"],
+  ["RELEASED", "Completed"],
+  ["REFUNDED", "Refunded"],
+]);
 type PendingAction = { hash: Hex; stage: 0 | 1 | 2 };
 const actionDetails = {
   0: { label: "delivery", event: "DeliveryConfirmed", success: "Delivery confirmed on chain." },
@@ -307,16 +316,18 @@ export function OrderEvidence({ offer, buyer }: { offer: Offer; buyer: boolean }
   const canAddDisputeEvidence = ready && state.orderStatus === "IN_REVIEW";
   const canOpenDispute = ready && (state.orderStatus === "FUNDED" || state.orderStatus === "DELIVERED");
   const completed = state?.orderStatus === "RELEASED" || state?.orderStatus === "REFUNDED";
+  const statusLabel = state ? evidenceStatus.get(state.orderStatus ?? "") ?? "Checking deposit confirmation…" : "Checking order…";
   return (
     <section className="min-w-0 space-y-4 rounded-xl border border-border bg-card p-4 sm:p-6" aria-label={`Evidence for ${offer.agreement.title}`}>
       <h2 className="text-xl font-semibold wrap-anywhere">{offer.agreement.title}</h2>
       <p className="text-xs text-muted-foreground wrap-anywhere">Order ID · {offer.id}</p>
-      <p role="status">{state ? state.orderStatus ?? "Checking deposit confirmation…" : "Checking order…"}</p>
+      <Badge role="status" variant={state?.orderStatus === "IN_REVIEW" ? "warning" : completed ? "success" : "secondary"}>{statusLabel}</Badge>
       {state?.deadline && !completed && <p className="text-sm">{state.orderStatus === "DELIVERED" ? "Receipt" : "Delivery"} deadline · {orderTime.format(new Date(state.deadline * 1000))} UTC</p>}
       {expired && !completed && state?.orderStatus !== "IN_REVIEW" && <p>This order is past its deadline and requires admin review. Funds remain in escrow.</p>}
       {state?.orderStatus === "IN_REVIEW" && <p>This order is under admin review.</p>}
       {state?.orderStatus === "FUNDED" && buyer && !expired && <p>Waiting for the seller to confirm delivery.</p>}
       {state?.orderStatus === "DELIVERED" && !buyer && !expired && <p>Delivery is confirmed. Waiting for the buyer to confirm receipt.</p>}
+      {canAct && <p>{buyer ? "If you received the item, upload evidence and confirm receipt." : "After delivering the item, upload evidence and confirm delivery."}</p>}
       {state?.orderStatus === "RELEASED" && <p>The order has been released. Settlement is recorded on chain.</p>}
       {state?.orderStatus === "REFUNDED" && <p>The order has been refunded.</p>}
       {pending && <div className="space-y-2">

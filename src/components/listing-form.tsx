@@ -2,14 +2,26 @@
 
 import { useRouter } from "next/navigation";
 import Image from "next/image";
-import { useEffect, useRef, useState, useTransition, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, useTransition, type FormEvent } from "react";
 import { formatEther, parseEther } from "viem";
 import type { ApiResult } from "@marketplace/shared";
 import { Button } from "@/components/ui/button";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Card, CardContent } from "@/components/ui/card";
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
+import { Textarea } from "@/components/ui/textarea";
 import { uploadStagedImage } from "@/lib/uploads/client";
 import { createListingSchema, listingImageMaxBytes, listingImageTypes, type Listing, type ListingChanges } from "@/lib/listings/model";
 
-const fieldClass = "min-h-11 w-full rounded-lg border border-border bg-background px-3 py-2";
+const fieldMessages = {
+  title: "Enter an item name.", gameSlug: "Choose a game.", itemType: "Enter a category of up to 80 characters.",
+  description: "Enter an item description.", price: "Enter a price greater than 0 ETH with up to 18 decimal places.",
+  quantity: "Enter a whole quantity from 1 to 2,147,483,647.", region: "Enter a server or region.",
+  deliveryMethod: "Enter a delivery method.", listingImage: "Choose a JPEG, PNG, or WebP image up to 10 MB.",
+} as const;
+type FieldName = keyof typeof fieldMessages;
 
 export function ListingForm({ games, listing }: {
   games: { slug: string; name: string }[];
@@ -20,9 +32,11 @@ export function ListingForm({ games, listing }: {
   const [refreshing, startTransition] = useTransition();
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<Partial<Record<FieldName, string>>>({});
   const [image, setImage] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const imageInput = useRef<HTMLInputElement>(null);
+  const formId = useId();
   const busy = saving || refreshing;
   useEffect(() => {
     if (!image) { setPreview(null); return; }
@@ -31,7 +45,7 @@ export function ListingForm({ games, listing }: {
     return () => URL.revokeObjectURL(url);
   }, [image]);
 
-  async function save(changes: ListingChanges, form?: HTMLFormElement, selectedImage?: File) {
+  async function save(changes: ListingChanges, selectedImage?: File) {
     setError("");
     setMessage("");
     setSaving(true);
@@ -49,12 +63,15 @@ export function ListingForm({ games, listing }: {
         return;
       }
       if (!response.ok) throw new Error("Listing request failed");
-      if (!listing) form?.reset();
+      if (!listing) {
+        startTransition(() => router.replace(`/sell?published=${result.data.id}`));
+        return;
+      }
       if (selectedImage) {
         setImage(null);
         if (imageInput.current) imageInput.current.value = "";
       }
-      setMessage("Listing saved.");
+      setMessage(changes.status === "PAUSED" ? "Listing paused." : changes.status === "ACTIVE" ? "Listing resumed." : "Listing saved.");
       startTransition(() => router.refresh());
     } catch {
       setError("Could not save the listing. Please try again.");
@@ -65,15 +82,12 @@ export function ListingForm({ games, listing }: {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (busy) return;
     const form = event.currentTarget;
     const fields = new FormData(form);
     const price = String(fields.get("price")).trim();
     setMessage("");
-    if (!/^\d{1,60}(\.\d{1,18})?$/.test(price)) {
-      setError("Enter an ETH price with up to 18 decimal places.");
-      return;
-    }
-
+    setError("");
     const input = createListingSchema.safeParse({
       gameSlug: fields.get("gameSlug"),
       title: fields.get("title"),
@@ -82,85 +96,132 @@ export function ListingForm({ games, listing }: {
       quantity: Number(fields.get("quantity")),
       region: fields.get("region"),
       deliveryMethod: fields.get("deliveryMethod"),
-      priceWei: parseEther(price).toString(),
+      priceWei: /^\d{1,60}(\.\d{1,18})?$/.test(price) ? parseEther(price).toString() : "0",
     });
+    const errors: Partial<Record<FieldName, string>> = fieldErrors.listingImage ? { listingImage: fieldErrors.listingImage } : {};
     if (!input.success) {
-      setError("Complete the required fields and enter a valid price greater than 0 ETH.");
+      for (const issue of input.error.issues) {
+        const key = issue.path[0] === "priceWei" ? "price" : issue.path[0];
+        if (typeof key === "string" && Object.hasOwn(fieldMessages, key)) errors[key as FieldName] = fieldMessages[key as FieldName];
+      }
+    }
+    setFieldErrors(errors);
+    const firstError = Object.keys(errors)[0];
+    if (firstError) {
+      const control = form.elements.namedItem(firstError);
+      if (control instanceof HTMLElement) requestAnimationFrame(() => control.focus());
       return;
     }
-    await save(input.data, form, image ?? undefined);
+    if (input.success) await save(input.data, image ?? undefined);
   }
 
+  function control(name: FieldName, hint = false) {
+    return { id: `${formId}-${name}`, name, "aria-invalid": !!fieldErrors[name],
+      "aria-describedby": [hint && `${formId}-${name}-hint`, fieldErrors[name] && `${formId}-${name}-error`].filter(Boolean).join(" ") || undefined };
+  }
+
+  function inlineError(name: FieldName) {
+    return fieldErrors[name] && <FieldError id={`${formId}-${name}-error`}>{fieldErrors[name]}</FieldError>;
+  }
+
+  const imagePreview = preview ?? listing?.imageUrl;
   return (
-    <form className="space-y-4" onSubmit={submit}>
-      <fieldset disabled={busy} className="grid min-w-0 gap-4 sm:grid-cols-2">
-        <label className="grid gap-1">Item name
-          <input className={fieldClass} name="title" defaultValue={listing?.title} required maxLength={120} />
-        </label>
-        <label className="grid gap-1">Game
-          <select className={fieldClass} name="gameSlug" defaultValue={listing?.gameSlug ?? ""} required>
-            <option value="" disabled>Select a game</option>
-            {games.map(({ slug, name }) => <option key={slug} value={slug}>{name}</option>)}
-          </select>
-        </label>
-        <label className="grid gap-1">Item category (optional)
-          <input className={fieldClass} name="itemType" defaultValue={listing?.itemType ?? ""} maxLength={80} />
-        </label>
-        <label className="grid gap-1">Price in Sepolia ETH
-          <input className={fieldClass} name="price" inputMode="decimal" defaultValue={listing && formatEther(BigInt(listing.priceWei))} required maxLength={79} />
-        </label>
-        <label className="grid gap-1">Quantity
-          <input className={fieldClass} name="quantity" type="number" min={1} max={2_147_483_647} step={1} defaultValue={listing?.quantity ?? 1} required />
-        </label>
-        <label className="grid gap-1">Server or region
-          <input className={fieldClass} name="region" defaultValue={listing?.region} required maxLength={80} />
-        </label>
-        <label className="grid gap-1 sm:col-span-2">Delivery method
-          <input className={fieldClass} name="deliveryMethod" defaultValue={listing?.deliveryMethod} required maxLength={240} />
-        </label>
-        <label className="grid gap-1 sm:col-span-2">Item description
-          <textarea className={fieldClass} name="description" defaultValue={listing?.description} required rows={3} maxLength={4000} />
-        </label>
-        <div className="min-w-0 space-y-3 sm:col-span-2">
-          <label className="grid gap-2">Listing image (optional)
-            <input ref={imageInput} name="listingImage" type="file" accept={listingImageTypes.join(",")} className="w-full min-w-0"
-              onChange={(event) => {
-                const file = event.target.files?.[0];
-                setMessage("");
-                setError("");
-                if (file && (file.size === 0 || file.size > listingImageMaxBytes)) {
-                  setError("Choose an image between 1 byte and 10 MB.");
-                  event.target.value = "";
-                  setImage(null);
-                  return;
-                }
-                if (file?.type && !listingImageTypes.some((type) => type === file.type)) {
-                  setError("Choose a JPEG, PNG, or WebP image.");
-                  event.target.value = "";
-                  setImage(null);
-                  return;
-                }
-                setImage(file ?? null);
-              }} />
-          </label>
-          <p className="text-sm text-muted-foreground">JPEG, PNG or WebP, up to 10 MB. This image will be visible to everyone.</p>
-          {(preview ?? listing?.imageUrl) && <Image unoptimized src={(preview ?? listing?.imageUrl)!} alt="Listing image preview" width={640} height={480} className="max-h-64 w-full rounded-lg object-contain" />}
-          {image && <Button type="button" variant="outline" onClick={() => { setImage(null); if (imageInput.current) imageInput.current.value = ""; }}>
-            {listing ? "Cancel image change" : "Remove selection"}
-          </Button>}
-        </div>
-      </fieldset>
+    <form noValidate className="flex flex-col gap-4" onSubmit={submit}>
+      <Card><CardContent>
+        <FieldSet disabled={busy}>
+          <FieldLegend>Item information</FieldLegend>
+          <FieldGroup className="grid sm:grid-cols-2">
+            <Field data-invalid={!!fieldErrors.title}>
+              <FieldLabel htmlFor={control("title").id}>Item name</FieldLabel>
+              <Input {...control("title")} defaultValue={listing?.title} required maxLength={120} />
+              {inlineError("title")}
+            </Field>
+            <Field data-invalid={!!fieldErrors.gameSlug}>
+              <FieldLabel htmlFor={control("gameSlug").id}>Game</FieldLabel>
+              <NativeSelect {...control("gameSlug")} defaultValue={listing?.gameSlug ?? ""} required>
+                <option value="" disabled>Select a game</option>
+                {listing && !games.some(game => game.slug === listing.gameSlug) && <option value={listing.gameSlug}>{listing.gameSlug}</option>}
+                {games.map(({ slug, name }) => <option key={slug} value={slug}>{name}</option>)}
+              </NativeSelect>
+              {inlineError("gameSlug")}
+            </Field>
+            <Field data-invalid={!!fieldErrors.itemType}>
+              <FieldLabel htmlFor={control("itemType").id}>Item category (optional)</FieldLabel>
+              <Input {...control("itemType")} defaultValue={listing?.itemType ?? ""} maxLength={80} />
+              {inlineError("itemType")}
+            </Field>
+            <Field data-invalid={!!fieldErrors.description} className="sm:col-span-2">
+              <FieldLabel htmlFor={control("description").id}>Item description</FieldLabel>
+              <Textarea {...control("description")} defaultValue={listing?.description} required rows={4} maxLength={4000} />
+              {inlineError("description")}
+            </Field>
+          </FieldGroup>
+        </FieldSet>
+      </CardContent></Card>
+      <Card><CardContent>
+        <FieldSet disabled={busy}>
+          <FieldLegend>Price and delivery</FieldLegend>
+          <FieldGroup className="grid sm:grid-cols-2">
+            <Field data-invalid={!!fieldErrors.price}>
+              <FieldLabel htmlFor={control("price").id}>Price in Sepolia ETH</FieldLabel>
+              <Input {...control("price")} inputMode="decimal" defaultValue={listing && formatEther(BigInt(listing.priceWei))} required maxLength={79} placeholder="0.001" />
+              {inlineError("price")}
+            </Field>
+            <Field data-invalid={!!fieldErrors.quantity}>
+              <FieldLabel htmlFor={control("quantity").id}>Quantity</FieldLabel>
+              <Input {...control("quantity")} type="number" min={1} max={2_147_483_647} step={1} defaultValue={listing?.quantity ?? 1} required />
+              {inlineError("quantity")}
+            </Field>
+            <Field data-invalid={!!fieldErrors.region}>
+              <FieldLabel htmlFor={control("region").id}>Server or region</FieldLabel>
+              <Input {...control("region")} defaultValue={listing?.region} required maxLength={80} />
+              {inlineError("region")}
+            </Field>
+            <Field data-invalid={!!fieldErrors.deliveryMethod}>
+              <FieldLabel htmlFor={control("deliveryMethod").id}>Delivery method</FieldLabel>
+              <Input {...control("deliveryMethod")} defaultValue={listing?.deliveryMethod} required maxLength={240} />
+              {inlineError("deliveryMethod")}
+            </Field>
+          </FieldGroup>
+        </FieldSet>
+      </CardContent></Card>
+      <Card><CardContent>
+        <FieldSet disabled={busy}>
+          <FieldLegend>Listing photo</FieldLegend>
+          <FieldGroup>
+            <Field data-invalid={!!fieldErrors.listingImage}>
+              <FieldLabel htmlFor={control("listingImage").id}>Listing image (optional)</FieldLabel>
+              <Input {...control("listingImage", true)} ref={imageInput} type="file" accept={listingImageTypes.join(",")}
+                onChange={event => {
+                  const file = event.target.files?.[0] ?? null;
+                  const invalid = !!file && (file.size === 0 || file.size > listingImageMaxBytes ||
+                    (file.type !== "" && !listingImageTypes.some(type => type === file.type)));
+                  setMessage("");
+                  setFieldErrors(current => ({ ...current, listingImage: invalid ? fieldMessages.listingImage : undefined }));
+                  if (invalid) event.target.value = "";
+                  setImage(invalid ? null : file);
+                }} />
+              <FieldDescription id={formId + "-listingImage-hint"}>JPEG, PNG, or WebP up to 10 MB. The image is visible in the marketplace.</FieldDescription>
+              {inlineError("listingImage")}
+            </Field>
+            {imagePreview && <Image unoptimized src={imagePreview} alt="Listing image preview" width={640} height={480} className="max-h-64 w-full rounded-lg object-contain" />}
+            {(image || fieldErrors.listingImage) && <Button type="button" variant="outline" className="self-start" onClick={() => {
+              setImage(null);
+              setFieldErrors(current => ({ ...current, listingImage: undefined }));
+              if (imageInput.current) imageInput.current.value = "";
+            }}>{listing ? "Cancel image change" : "Clear image selection"}</Button>}
+          </FieldGroup>
+        </FieldSet>
+      </CardContent></Card>
+      {error && <Alert variant="destructive"><AlertTitle>Could not save the listing</AlertTitle><AlertDescription>{error}</AlertDescription></Alert>}
       <div className="flex flex-wrap gap-2">
         <Button type="submit" disabled={busy}>{listing ? "Save changes" : "Publish listing"}</Button>
-        {listing && (
-          <Button type="button" variant="outline" disabled={busy}
-            onClick={() => void save({ status: listing.status === "ACTIVE" ? "PAUSED" : "ACTIVE" })}>
-            {listing.status === "ACTIVE" ? "Pause listing" : "Resume listing"}
-          </Button>
-        )}
+        {listing && <Button type="button" variant="outline" disabled={busy}
+          onClick={() => void save({ status: listing.status === "ACTIVE" ? "PAUSED" : "ACTIVE" })}>
+          {listing.status === "ACTIVE" ? "Pause listing" : "Resume listing"}
+        </Button>}
       </div>
-      {error && <p role="alert" className="text-destructive">{error}</p>}
-      {(message || busy) && <p role="status">{busy ? "Saving listing…" : message}</p>}
+      {(message || busy) && <p role="status" className="text-sm text-muted-foreground">{busy ? "Saving listing…" : message}</p>}
     </form>
   );
 }

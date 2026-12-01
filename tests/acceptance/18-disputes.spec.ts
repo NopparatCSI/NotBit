@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, test } from "vitest";
 import { api, login, createDeal, fund, send, index, chainOrder, client, state, service, record } from "./environment";
+import { browserWallet, openBrowser, signIn, uiExpect } from "./browser-wallet";
 beforeAll(async () => { for (const p of ["buyer", "seller", "admin", "superAdmin"] as const) await login(p); });
 describe.sequential("18 dispute decisions return to both traders", () => {
   for (const refundBuyer of [true, false]) test(refundBuyer ? "Admin refunds buyer" : "Super Admin releases 95/5", async () => {
@@ -9,6 +10,25 @@ describe.sequential("18 dispute decisions return to both traders", () => {
     await send("buyer", "openDispute", [deal.offer.signedOffer.orderId]);
     await index();
     const staff = refundBuyer ? "admin" : "superAdmin";
+    if (refundBuyer) {
+      const browser = await openBrowser();
+      try {
+        const { page } = await browserWallet(browser, staff);
+        await signIn(page);
+        await page.getByRole("link", { name: "Staff console", exact: true }).click();
+        await uiExpect(page.getByRole("navigation", { name: "Staff navigation" }).getByRole("link", { name: "Super Admin" })).toHaveCount(0);
+        await page.getByRole("searchbox").fill(deal.offer.id);
+        await page.getByRole("table").getByRole("link").click();
+        await page.getByRole("tab", { name: "Conversation" }).click();
+        await uiExpect(page.getByRole("tabpanel", { name: "Conversation" })).toBeVisible();
+        await page.getByRole("radio", { name: /Refund buyer/ }).click();
+        await page.getByRole("textbox", { name: "Reason for this decision" }).fill("Verified no delivery; refund in full.");
+        await page.getByRole("button", { name: "Review decision" }).click();
+        await uiExpect(page.getByRole("alertdialog")).toContainText("Platform fee: 0 ETH");
+        await page.getByRole("button", { name: "Back to editing" }).click();
+        await uiExpect(page.getByRole("textbox", { name: "Reason for this decision" })).toHaveValue("Verified no delivery; refund in full.");
+      } finally { await browser.close(); }
+    }
     const prepared = await api(staff, `/admin/orders/${deal.offer.id}/decision`, "POST", { refundBuyer, reason: refundBuyer ? "Verified no delivery; refund in full." : "Verified delivered as agreed; release payment." });
     expect(prepared.status).toBe(201);
     const balanceBefore = await client.getBalance({ address: refundBuyer ? state.roles.buyer : state.roles.seller });

@@ -6,8 +6,9 @@ import { useTransition } from "react";
 import { MarketplaceIcon } from "@/components/marketplace-icon";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { Sheet, SheetClose, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 
-export function AdminNavigation({ superAdmin }: { superAdmin: boolean }) {
+export function AdminNavigation({ superAdmin, mobile = false }: { superAdmin: boolean; mobile?: boolean }) {
   const pathname = usePathname();
   const items = [
     { href: "/admin", label: "Review queue", icon: "inbox" as const },
@@ -17,11 +18,25 @@ export function AdminNavigation({ superAdmin }: { superAdmin: boolean }) {
   return <nav aria-label="Staff navigation" className="admin-navigation">
     {items.map(item => {
       const active = item.href === "/admin" ? pathname === "/admin" || pathname.startsWith("/admin/orders/") : pathname === item.href;
-      return <Link key={item.href} href={item.href} aria-current={active ? "page" : undefined} className={cn("admin-nav-link", active && "admin-nav-active")}>
+      const link = <Link key={item.href} href={item.href} aria-current={active ? "page" : undefined} className={cn("admin-nav-link", active && "admin-nav-active")}>
         <MarketplaceIcon name={item.icon} /><span>{item.label}</span><MarketplaceIcon name="chevron" className="admin-nav-chevron" />
       </Link>;
+      return mobile ? <SheetClose key={item.href} asChild>{link}</SheetClose> : link;
     })}
   </nav>;
+}
+
+export function AdminMobileNavigation({ superAdmin }: { superAdmin: boolean }) {
+  return <Sheet>
+    <SheetTrigger asChild><Button variant="outline">Staff menu</Button></SheetTrigger>
+    <SheetContent>
+      <div className="flex flex-col gap-1">
+        <SheetTitle className="text-lg font-semibold">Staff console</SheetTitle>
+        <SheetDescription className="text-sm text-muted-foreground">{superAdmin ? "Super Admin" : "Admin"} · Sepolia testnet</SheetDescription>
+      </div>
+      <AdminNavigation superAdmin={superAdmin} mobile />
+    </SheetContent>
+  </Sheet>;
 }
 
 export function RefreshButton() {
